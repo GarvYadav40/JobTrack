@@ -18,6 +18,7 @@ let interviewCreateResponse;
 
 let noteId;
 let noteCreateResponse;
+let reminderId;
 
 describe("API Tests", () => {
 
@@ -136,7 +137,19 @@ describe("API Tests", () => {
 
         applicationId = applicationCreateResponse.body.application.id;
         });
+        test("GET /api/applications should filter by status", async () => {
+            const res = await request(app)
+                .get("/api/applications?status=Applied")
+                .set("Authorization", `Bearer ${userToken}`);
 
+            expect(res.statusCode).toBe(200);
+            expect(res.body).toHaveProperty("applications");
+            expect(res.body.applications.every(
+                app => app.status.toLowerCase() === "applied"
+            )).toBe(true);
+        });
+       
+        
         test("Should reject access without token", async () => {
             const response = await request(app)
                 .get(`/api/applications/${applicationId}`);
@@ -201,7 +214,21 @@ describe("API Tests", () => {
             expect(response.statusCode).toBe(400);
             expect(response.body.error).toBe("Invalid application status");
         });
+           test("GET /api/dashboard/stats should return application statistics", async () => {
+    const res = await request(app)
+        .get("/api/dashboard/stats")
+        .set("Authorization", `Bearer ${userToken}`);
 
+    expect(res.statusCode).toBe(200);
+
+    expect(res.body.stats).toHaveProperty("total");
+    expect(res.body.stats).toHaveProperty("saved");
+    expect(res.body.stats).toHaveProperty("applied");
+    expect(res.body.stats).toHaveProperty("online_assessment");
+    expect(res.body.stats).toHaveProperty("interviews");
+    expect(res.body.stats).toHaveProperty("offers");
+    expect(res.body.stats).toHaveProperty("rejected");
+});
         test("Should reject an empty update request", async () => {
             const response = await request(app)
                 .patch(`/api/applications/${applicationId}`)
@@ -461,6 +488,102 @@ test("Should prevent another user from accessing application history", async () 
     expect(response.body.history).toHaveLength(0);
 });
 
+
+test("Should update application status to Online Assessment", async () => {
+    const response = await request(app)
+        .patch(`/api/applications/${applicationId}`)
+        .set("Authorization", `Bearer ${userToken}`)
+        .send({
+            status: "Online Assessment"
+        });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.body.application.status).toBe("Online Assessment");
+});
+
+test("Should update application status to Saved", async () => {
+    const response = await request(app)
+        .patch(`/api/applications/${applicationId}`)
+        .set("Authorization", `Bearer ${userToken}`)
+        .send({
+            status: "Saved"
+        });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.body.application.status).toBe("Saved");
+});
+
+test("Should reject an invalid application status", async () => {
+    const response = await request(app)
+        .patch(`/api/applications/${applicationId}`)
+        .set("Authorization", `Bearer ${userToken}`)
+        .send({
+            status: "Something Invalid"
+        });
+
+    expect(response.statusCode).toBe(400);
+});
+
+// REMINDER TESTS
+
+test("Should create a reminder successfully", async () => {
+    const response = await request(app)
+        .post("/api/reminders")
+        .set("Authorization", `Bearer ${userToken}`)
+        .send({
+            application_id: applicationId,
+            message: "Follow up with recruiter",
+            reminder_at: "2027-01-05T10:00:00Z"
+        });
+
+    reminderId = response.body.reminder.id;
+
+    expect(response.statusCode).toBe(201);
+    expect(response.body.message).toBe("Reminder created successfully");
+    expect(response.body.reminder.message).toBe("Follow up with recruiter");
+});
+
+test("Should fetch all reminders for logged-in user", async () => {
+    const response = await request(app)
+        .get("/api/reminders")
+        .set("Authorization", `Bearer ${userToken}`);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.body.count).toBeGreaterThan(0);
+    expect(response.body.reminders.some(r => r.id === reminderId)).toBe(true);
+});
+
+test("Should prevent another user from accessing the reminder", async () => {
+    const response = await request(app)
+        .patch(`/api/reminders/${reminderId}`)
+        .set("Authorization", `Bearer ${secondUserToken}`)
+        .send({
+            is_completed: true
+        });
+
+    expect(response.statusCode).toBe(404);
+});
+
+test("Should mark a reminder as completed", async () => {
+    const response = await request(app)
+        .patch(`/api/reminders/${reminderId}`)
+        .set("Authorization", `Bearer ${userToken}`)
+        .send({
+            is_completed: true
+        });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.body.reminder.is_completed).toBe(true);
+});
+
+test("Should delete a reminder successfully", async () => {
+    const response = await request(app)
+        .delete(`/api/reminders/${reminderId}`)
+        .set("Authorization", `Bearer ${userToken}`);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.body.message).toBe("Reminder deleted successfully");
+});
         test("Should delete an application successfully", async () => {
             const response = await request(app)
                 .delete(`/api/applications/${applicationId}`)
