@@ -9,15 +9,33 @@
 
     <h2>JobTrack</h2>
 
-    <input type="text" id="company" placeholder="Company Name">
+    <!-- Login Section -->
+    <div id="loginSection">
+        <h3>Login</h3>
 
-    <input type="text" id="role" placeholder="Job Role">
+        <input type="email" id="email" placeholder="Email">
 
-    <input type="text" id="jobUrl" placeholder="Job URL">
-    
-    <input type="password" id="token" placeholder="Paste JWT Token">
-    
-    <button id="saveBtn">Save Job</button>
+        <input type="password" id="password" placeholder="Password">
+
+        <button id="loginBtn">Login</button>
+    </div>
+
+    <!-- Job Saving Section -->
+    <div id="jobSection" style="display: none;">
+
+        <p id="userInfo"></p>
+
+        <input type="text" id="company" placeholder="Company Name">
+
+        <input type="text" id="role" placeholder="Job Role">
+
+        <input type="text" id="jobUrl" placeholder="Job URL">
+
+        <button id="saveBtn">Save Job</button>
+
+        <button id="logoutBtn">Logout</button>
+
+    </div>
 
     <p id="message"></p>
 
