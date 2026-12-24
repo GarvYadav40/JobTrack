@@ -3,13 +3,49 @@ const authRoutes = require("./routes/authRoutes");
 const authMiddleware = require("./middleware/authMiddleware");
 const pool = require("./config/db");
 
+const cors = require("cors");
+
 const express = require("express")
+const helmet = require("helmet");
+const rateLimit = require("express-rate-limit");
+
 const app = express() ; 
+app.use(helmet());
+
+const authLimiter = rateLimit({
+    skip: () => process.env.NODE_ENV === "test",
+    windowMs: 15 * 60 * 1000,
+    limit: 10,
+    message: {
+        message: "Too many requests. Please try again after 15 minutes."
+    },
+    standardHeaders: true,
+    legacyHeaders: false
+});
+
+
+app.use(cors({
+    origin: [
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "chrome-extension://lbanihnbngodimhngkgegehbbbeipiao"
+    ]
+}));
+
+
 app.use(express.json()); 
 
+const startReminderScheduler = require("./jobs/reminderScheduler");
 // Validation helpers
 
-const validStatuses = ["Applied", "Interview", "Offer", "Rejected"];
+const validStatuses = [
+    "Saved",
+    "Applied",
+    "Online Assessment",
+    "Interview",
+    "Offer",
+    "Rejected"
+];
 const validInterviewResults = ["Scheduled", "Passed", "Failed"];
 
 const isNonEmptyString = (value) => {
@@ -36,7 +72,7 @@ app.param("noteId", (req, res, next, id) => {
     next();
 });
 
-app.use("/api/auth", authRoutes);
+app.use("/api/auth", authLimiter, authRoutes);
 app.use("/api/applications", authMiddleware);
  
 // pool.query("SELECT NOW()")
@@ -278,7 +314,18 @@ if (status && !validStatuses.includes(status)) {
 // }); 
 app.get("/api/applications", async (req, res,next) => {
     try {
-        const { status, company } = req.query;
+       const { status, company, role } = req.query;
+
+        const page = Number(req.query.page) || 1;
+        const limit = Number(req.query.limit) || 10;
+
+        if (!Number.isInteger(page) || page < 1 ||
+            !Number.isInteger(limit) || limit < 1 || limit > 100) {
+            return res.status(400).json({
+                message: "Invalid page or limit"
+            });
+        }
+        const offset = (page - 1) * limit;
 
         let query = "SELECT * FROM applications WHERE user_id = $1";
         let values = [req.user.id];
@@ -292,13 +339,28 @@ app.get("/api/applications", async (req, res,next) => {
             values.push(company);
             query += ` AND LOWER(company) = LOWER($${values.length})`;
         }
+        if (role) {
+            values.push(role);
+            query += ` AND LOWER(role) LIKE LOWER($${values.length})`;
+        }
+        const countQuery = query;
+        const countValues = [...values];
+        query += ` ORDER BY created_at DESC LIMIT $${values.length + 1} OFFSET $${values.length + 2}`;
 
-        query += " ORDER BY created_at DESC";
-
+        values.push(limit, offset);
+            const countResult = await pool.query(
+            `SELECT COUNT(*) FROM (${countQuery}) AS filtered_applications`,
+            countValues
+        );
         const result = await pool.query(query, values);
 
+       const total = parseInt(countResult.rows[0].count);
+
         res.status(200).json({
-            count: result.rows.length,
+            total,
+            page,
+            limit,
+            totalPages: Math.ceil(total / limit),
             applications: result.rows
         });
 
@@ -306,12 +368,15 @@ app.get("/api/applications", async (req, res,next) => {
     next(err);
 }
 });
-app.get("/api/dashboard/stats", authMiddleware, async (req, res,next) => {
+
+app.get("/api/dashboard/stats", authMiddleware, async (req, res, next) => {
     try {
         const result = await pool.query(
             `SELECT
                 COUNT(*) AS total,
+                COUNT(*) FILTER (WHERE LOWER(status) = 'saved') AS saved,
                 COUNT(*) FILTER (WHERE LOWER(status) = 'applied') AS applied,
+                COUNT(*) FILTER (WHERE LOWER(status) = 'online assessment') AS online_assessment,
                 COUNT(*) FILTER (WHERE LOWER(status) = 'interview') AS interviews,
                 COUNT(*) FILTER (WHERE LOWER(status) = 'offer') AS offers,
                 COUNT(*) FILTER (WHERE LOWER(status) = 'rejected') AS rejected
@@ -325,9 +390,10 @@ app.get("/api/dashboard/stats", authMiddleware, async (req, res,next) => {
         });
 
     } catch (err) {
-    next(err);
-}
+        next(err);
+    }
 });
+
 
 
 // CREATE INTERVIEW
@@ -673,6 +739,147 @@ app.get("/api/applications/:id/history", authMiddleware, async (req, res,next) =
 
 
 
+// CREATE REMINDER
+app.post("/api/reminders", authMiddleware, async (req, res, next) => {
+    try {
+        const { application_id, message, reminder_at } = req.body;
+
+        if (!isValidUUID(application_id)) {
+            return res.status(400).json({
+                error: "Invalid application ID"
+            });
+        }
+
+        if (!isNonEmptyString(message)) {
+            return res.status(400).json({
+                error: "Valid reminder message is required"
+            });
+        }
+
+        if (
+            typeof reminder_at !== "string" ||
+            isNaN(Date.parse(reminder_at))
+        ) {
+            return res.status(400).json({
+                error: "Valid reminder date is required"
+            });
+        }
+
+        const result = await pool.query(
+            `INSERT INTO reminders
+             (user_id, application_id, message, reminder_at)
+             SELECT $1, id, $3, $4
+             FROM applications
+             WHERE id = $2 AND user_id = $1
+             RETURNING *`,
+            [req.user.id, application_id, message.trim(), reminder_at]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({
+                error: "Application not found"
+            });
+        }
+
+        res.status(201).json({
+            message: "Reminder created successfully",
+            reminder: result.rows[0]
+        });
+
+    } catch (err) {
+        next(err);
+    }
+});
+
+
+// GET ALL REMINDERS
+app.get("/api/reminders", authMiddleware, async (req, res, next) => {
+    try {
+        const result = await pool.query(
+            `SELECT r.*, a.company, a.role
+             FROM reminders r
+             JOIN applications a ON r.application_id = a.id
+             WHERE r.user_id = $1
+             ORDER BY r.reminder_at ASC`,
+            [req.user.id]
+        );
+
+        res.status(200).json({
+            count: result.rows.length,
+            reminders: result.rows
+        });
+
+    } catch (err) {
+        next(err);
+    }
+});
+
+
+// UPDATE REMINDER
+app.patch("/api/reminders/:id", authMiddleware, async (req, res, next) => {
+    try {
+        const { id } = req.params;
+        const { is_completed } = req.body;
+
+        if (typeof is_completed !== "boolean") {
+            return res.status(400).json({
+                error: "is_completed must be a boolean"
+            });
+        }
+
+        const result = await pool.query(
+            `UPDATE reminders
+             SET is_completed = $1
+             WHERE id = $2 AND user_id = $3
+             RETURNING *`,
+            [is_completed, id, req.user.id]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({
+                error: "Reminder not found"
+            });
+        }
+
+        res.status(200).json({
+            message: "Reminder updated successfully",
+            reminder: result.rows[0]
+        });
+
+    } catch (err) {
+        next(err);
+    }
+});
+
+
+// DELETE REMINDER
+app.delete("/api/reminders/:id", authMiddleware, async (req, res, next) => {
+    try {
+        const { id } = req.params;
+
+        const result = await pool.query(
+            `DELETE FROM reminders
+             WHERE id = $1 AND user_id = $2
+             RETURNING *`,
+            [id, req.user.id]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({
+                error: "Reminder not found"
+            });
+        }
+
+        res.status(200).json({
+            message: "Reminder deleted successfully",
+            reminder: result.rows[0]
+        });
+
+    } catch (err) {
+        next(err);
+    }
+});
+
 
 // Centralized error handling middleware
 app.use((err, req, res, next) => {
@@ -721,5 +928,7 @@ if (require.main === module) {
 }
     });
 }
-
+if (require.main === module) {
+    startReminderScheduler();
+}
 module.exports = app;
