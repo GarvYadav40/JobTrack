@@ -215,14 +215,25 @@ npm run build
 
 ---
 
-## Chrome Extension Setup & Usage
+### Chrome Extension Installation
 
-1. Open Google Chrome and navigate to `chrome://extensions/`.
-2. Enable **Developer mode** (top-right toggle).
-3. Click **Load unpacked** and select the `jobtrack/chrome-extension/` folder.
-4. Click the **JobTrack - Job Saver** icon in your Chrome toolbar.
-5. Sign in with your JobTrack email and password.
-6. Navigate to a job listing tab, open the extension popup, confirm or edit the pre-filled company, role, and URL, and click **Save Job** (saves with status `Applied`).
+The JobTrack Chrome extension allows you to save job listings directly from your browser.
+
+**Installation steps:**
+
+1. Download the JobTrack repository from GitHub using **Code → Download ZIP**.
+2. Extract the downloaded ZIP file.
+3. Open Google Chrome and navigate to `chrome://extensions/`.
+4. Enable **Developer mode** using the toggle in the top-right corner.
+5. Click **Load unpacked** and select the extracted `chrome-extension` folder (the folder containing `manifest.json`).
+6. Pin the **JobTrack - Job Saver** extension to your Chrome toolbar.
+7. Open the extension and sign in using your JobTrack account credentials.
+8. Navigate to a job listing and open the extension popup.
+9. Confirm or edit the company, role and job URL, then click **Save Job**.
+
+The job will be saved to your JobTrack account with the status **Applied**.
+
+**Note:** You need an active internet connection to communicate with the deployed JobTrack backend.
 
 ---
 
