@@ -24,15 +24,25 @@ const authLimiter = rateLimit({
 });
 
 
-app.use(cors({
-    origin: [
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        "https://jobtrack-7euo.onrender.com",
-        "chrome-extension://lbanihnbngodimhngkgegehbbbeipiao"
-    ]
-}));
+const allowedOrigins = [
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "https://jobtrack-7euo.onrender.com"
+];
 
+app.use(cors({
+    origin: (origin, callback) => {
+        if (
+            !origin ||
+            allowedOrigins.includes(origin) ||
+            /^chrome-extension:\/\/[a-p]{32}$/.test(origin)
+        ) {
+            callback(null, true);
+        } else {
+            callback(new Error("Not allowed by CORS"));
+        }
+    }
+}));
 
 app.use(express.json()); 
 
