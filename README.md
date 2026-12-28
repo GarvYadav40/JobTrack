@@ -2,7 +2,12 @@
 
 JobTrack is a full-stack job application tracking platform designed to help candidates organize their job search from initial save to final offer. It includes a Node.js + Express REST API backed by PostgreSQL, a responsive React + Vite web dashboard, and a Manifest V3 Chrome extension for saving job listings directly from the browser.
 
-**Deployed API Base URL:** `https://jobtrack-api-byvw.onrender.com/api`
+
+**Live Demo:** https://jobtrack-7euo.onrender.com
+
+**Deployed API Base URL:** https://jobtrack-api-byvw.onrender.com/api
+
+**GitHub Repository:** https://github.com/GarvYadav40/JobTrack
 
 ---
 
@@ -43,8 +48,7 @@ JobTrack is a full-stack job application tracking platform designed to help cand
 | **Frontend** | React 19, Vite 6, JavaScript, React Router DOM 7, Axios, React Context API, plain CSS |
 | **Chrome Extension** | Manifest V3, JavaScript, HTML/CSS, Chrome Storage & Scripting APIs |
 | **Testing** | Jest, Supertest |
-| **Deployment** | Render (Backend API), Neon (PostgreSQL) |
-
+| **Deployment** | Render (Backend API & React Frontend), Neon (PostgreSQL) |
 ---
 
 ## Project Structure
@@ -230,6 +234,8 @@ The JobTrack Chrome extension allows you to save job listings directly from your
 7. Open the extension and sign in using your JobTrack account credentials.
 8. Navigate to a job listing and open the extension popup.
 9. Confirm or edit the company, role and job URL, then click **Save Job**.
+
+The extension can be installed by other users using the same steps. Each user signs in with their own JobTrack account.
 
 The job will be saved to your JobTrack account with the status **Applied**.
 
